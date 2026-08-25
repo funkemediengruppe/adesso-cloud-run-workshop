@@ -24,9 +24,9 @@ Du solltest dich im Verzeichnis `0-intro` befinden.
 Lade die Umgebungsvariablen aus der Root-`.env`-Datei:
 
 ```bash
-set -a
-source ../.env
-set +a
+set -a              # Turn on auto-export
+source ../.env         # Load variables from file
+set +a              # Turn off auto-export
 ```
 
 *(Alternativ: `export $(grep -v '^#' ../.env | xargs)`)*
@@ -43,6 +43,12 @@ Starte mit der Installation von `uv` (falls noch nicht geschehen):
 
 ```bash
 pipx install uv
+```
+
+Falls pipx noch nicht installiert, installiere pipx via
+
+```bash
+python3 -m pip install pipx && python3 -m pipx ensurepath
 ```
 
 `uv` ist ein moderner Package-Manager basierend auf Rust. Die Nutzung ist vollkommen optional, wird aber zur Vereinfachung des Setups in dieser und den folgenden Aufgaben verwendet.
@@ -70,6 +76,8 @@ curl http://localhost:8080/
 
 Erwartete Antwort: `{"message":"Hello, World!"}`.
 
+Alternativ kannst du die URL auch im Browser aufrufen.
+
 ---
 
 ## Aufgabe
@@ -83,23 +91,29 @@ Führe nun die folgenden Schritte durch, um die Anwendung in Google Cloud zu dep
 
 1. Authentifiziere dich über die `gcloud` CLI:
 
-```bash
-gcloud auth login
-```
+    ```bash
+    gcloud auth login
+    ```
 
-1. Setze dein Standardprojekt:
+2. Setze dein Standardprojekt:
 
-```bash
-gcloud config set project $PROJECT_ID
-```
+    ```bash
+    gcloud config set project $PROJECT_ID
+    ```
 
-1. Aktiviere die benötigten Google Cloud APIs (Cloud Run, Cloud Build, Artifact Registry):
+3. Erstelle Appication Default Credentials
 
-```bash
-gcloud services enable run.googleapis.com \
-    cloudbuild.googleapis.com \
-    artifactregistry.googleapis.com
-```
+    ```bash
+    gcloud auth application-default login
+    ```
+
+4. Aktiviere die benötigten Google Cloud APIs (Cloud Run, Cloud Build, Artifact Registry):
+
+    ```bash
+    gcloud services enable run.googleapis.com \
+        cloudbuild.googleapis.com \
+        artifactregistry.googleapis.com
+    ```
 
 ---
 
@@ -154,16 +168,16 @@ gcloud run deploy ${NAME}-intro \
 
 1. Ermittle die öffentlich erreichbare URL deines Cloud Run Services:
 
-```bash
-SERVICE_URL=$(gcloud run services describe ${NAME}-intro --region ${REGION} --format 'value(status.url)')
-echo "Service URL: $SERVICE_URL"
-```
+    ```bash
+    SERVICE_URL=$(gcloud run services describe ${NAME}-intro --region ${REGION} --format 'value(status.url)')
+    echo "Service URL: $SERVICE_URL"
+    ```
 
-1. Teste den Endpunkt mit dem vorgegebenen `curl`-Befehl:
+2. Teste den Endpunkt mit dem vorgegebenen `curl`-Befehl:
 
-```bash
-curl -i -X GET "${SERVICE_URL}/"
-```
+    ```bash
+    curl -i -X GET "${SERVICE_URL}/"
+    ```
 
 Erwartete Ausgabe:
 

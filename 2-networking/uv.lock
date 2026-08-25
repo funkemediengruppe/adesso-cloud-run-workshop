@@ -7,7 +7,7 @@ resolution-markers = [
 ]
 
 [[package]]
-name = "0-intro"
+name = "2-networking"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
