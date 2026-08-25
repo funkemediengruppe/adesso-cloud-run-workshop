@@ -28,11 +28,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --frozen --no-install-project
 
-ENV PYTHONPATH=/src
+ENV PYTHONPATH=/app
 ENV PYTHON_ENV=production
 
-COPY ./pyproject.toml ./uv.lock /app/
-COPY ./src /app/src
+COPY ./pyproject.toml ./uv.lock ./main.py /app/
 
 # Sync the project.
 # @see https://docs.astral.sh/uv/guides/integration/docker/#intermediate-layers
@@ -40,4 +39,4 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync
 
 # Run the application. FastAPI uses uvicorn as the ASGI server under the hood.
-CMD ["uv", "run", "-m", "src.main"]
+CMD ["uv", "run", "python", "main.py"]

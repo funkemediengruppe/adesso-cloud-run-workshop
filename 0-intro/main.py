@@ -11,8 +11,10 @@ app = FastAPI(
     openapi_url=None,
 )
 
-# TODO: Add GET endpoint
-app.get("/")(lambda: {"message": "Hello, World!"})
+
+@app.get("/")
+def hello_world() -> JSONResponse:
+    return JSONResponse(content={"message": "Hello, World!"}, status_code=200)
 
 
 if __name__ == "__main__":
