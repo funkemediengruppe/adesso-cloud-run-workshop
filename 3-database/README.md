@@ -115,7 +115,7 @@ Bevor du ein Cloud Storage Volume mountest, solltest du die Vor- und Nachteile v
 #### Wann sollte man einen Mount verwenden?
 
 - Wenn du **existierende Software oder Third-Party-Tools** nutzt, die zwingend ein Dateisystem erwarten (z. B. Modell-Inferenz in TensorFlow/PyTorch, Bildverarbeitung mit CLI-Tools, statische Web-Assets).
-- Für **Read-Heavy Workloads**, bei denen Dateien beim Start einmalig gelesen werden.
+- Für **Read-Heavy Workloads**, bei denen Dateien beim Start einmalig gelesen werden (z.B. Modellgewichte, Mediadateien)
 
 #### Wann sollte man ihn NICHT verwenden?
 

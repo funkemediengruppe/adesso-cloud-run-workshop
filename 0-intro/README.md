@@ -48,7 +48,13 @@ pipx install uv
 Falls pipx noch nicht installiert, installiere pipx via
 
 ```bash
-python3 -m pip install pipx && python3 -m pipx ensurepath
+python3 -m pip install pipx && python3 -m pipx install uv
+```
+
+**Dann starte deine Command Line Session neu.**. Dann folge
+
+```bash
+uv --version
 ```
 
 `uv` ist ein moderner Package-Manager basierend auf Rust. Die Nutzung ist vollkommen optional, wird aber zur Vereinfachung des Setups in dieser und den folgenden Aufgaben verwendet.
@@ -211,9 +217,9 @@ Bestätige die Löschung in der CLI mit `y` (oder verwende das Flag `--quiet`, u
 Google Cloud Run hat sich von einer reinen Container-Hosting-Plattform zu einer umfassenden Serverless-Laufzeitumgebung entwickelt. Es stehen vier Betriebsmodi zur Verfügung, die denselben Technologie-Stack (gVisor-Containerisolation, IAM, Direct VPC, Artifact Registry, Cloud Logging) teilen:
 
 ```
-+-----------------------------------------------------------------------------------------------------------------------+
-|                                              Google Cloud Run Platform                                                |
-|                                                                                                                       |
++--------------------------------------------------------------------------------------------------------------------------+
+|                                              Google Cloud Run Platform                                                   |
+|                                                                                                                          |
 |  +------------------------+  +------------------------+  +----------------------------+  +----------------------------+  |
 |  |   Cloud Run Services   |  |     Cloud Run Jobs     |  |    Cloud Run Functions     |  |   Cloud Run Worker Pools   |  |
 |  +------------------------+  +------------------------+  +----------------------------+  +----------------------------+  |
@@ -221,9 +227,9 @@ Google Cloud Run hat sich von einer reinen Container-Hosting-Plattform zu einer 
 |  | - Web APIs & Frontends |  | - Batch & Data Pipelines| | - Eventarc / PubSub Trigger|  | - Queue & Stream Consumer  |  |
 |  | - Scale-to-Zero & Reqs |  | - Array-Tasks & Cron   |  | - Buildpack Auto-Container |  | - No HTTP Endpoint / Port  |  |
 |  +------------------------+  +------------------------+  +----------------------------+  +----------------------------+  |
-|                                                                                                                       |
-|  Basis-Infrastruktur: gVisor Container Sandbox | IAM | Direct VPC | Artifact Registry | Cloud Logging | Cloud Trace   |
-+-----------------------------------------------------------------------------------------------------------------------+
+|                                                                                                                          |
+|  Basis-Infrastruktur: gVisor Container Sandbox | IAM | Direct VPC | Artifact Registry | Cloud Logging | Cloud Trace      |
++--------------------------------------------------------------------------------------------------------------------------+
 ```
 
 ---

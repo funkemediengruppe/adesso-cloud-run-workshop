@@ -1,6 +1,8 @@
 # Keep version in sync with `.python-version`.
 FROM python:3.13-slim
 
+# When you set this variable, stdout and stderr data is immediately visible in the container logs, 
+# instead of being held in a buffer until a certain amount of data has accumulated or the stream is closed.
 ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app/

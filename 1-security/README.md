@@ -67,30 +67,30 @@ echo "User Email:     $USER_EMAIL"
 
 1. Erstelle das Service Account für Cloud Build:
 
-```bash
-gcloud iam service-accounts create ${NAME}-cloudbuild-sa \
-    --description="Dedizierter Build Service Account fuer Cloud Build" \
-    --display-name="${NAME}-cloudbuild-sa"
-```
+    ```bash
+    gcloud iam service-accounts create ${NAME}-cloudbuild-sa \
+        --description="Dedizierter Build Service Account fuer Cloud Build" \
+        --display-name="${NAME}-cloudbuild-sa"
+    ```
 
-1. Weise dem Build Service Account die minimal erforderlichen Rollen zu:
+2. Weise dem Build Service Account die minimal erforderlichen Rollen zu:
 
-```bash
-# 1. Logs in Cloud Logging schreiben
-gcloud projects add-iam-policy-binding $PROJECT_ID \
-    --member="serviceAccount:${NAME}-cloudbuild-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
-    --role="roles/logging.logWriter"
+    ```bash
+    # 1. Logs in Cloud Logging schreiben
+    gcloud projects add-iam-policy-binding $PROJECT_ID \
+        --member="serviceAccount:${NAME}-cloudbuild-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
+        --role="roles/logging.logWriter"
 
-# 2. Container Images in Artifact Registry schreiben
-gcloud projects add-iam-policy-binding $PROJECT_ID \
-    --member="serviceAccount:${NAME}-cloudbuild-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
-    --role="roles/artifactregistry.writer"
+    # 2. Container Images in Artifact Registry schreiben
+    gcloud projects add-iam-policy-binding $PROJECT_ID \
+        --member="serviceAccount:${NAME}-cloudbuild-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
+        --role="roles/artifactregistry.writer"
 
-# 3. Quellcode-Staging in Cloud Storage verwalten
-gcloud projects add-iam-policy-binding $PROJECT_ID \
-    --member="serviceAccount:${NAME}-cloudbuild-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
-    --role="roles/storage.objectUser"
-```
+    # 3. Quellcode-Staging in Cloud Storage verwalten
+    gcloud projects add-iam-policy-binding $PROJECT_ID \
+        --member="serviceAccount:${NAME}-cloudbuild-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
+        --role="roles/storage.objectUser"
+    ```
 
 #### B. Cloud Run Runtime Service Account erstellen
 
@@ -294,12 +294,26 @@ In Produktionsumgebungen reichen IAM-Absicherungen und Service Accounts oft nich
 
 #### Wie funktioniert es?
 
-1. **Attestors & Signaturen:** Während der CI/CD-Pipeline (z. B. in Cloud Build) wird das Image gebaut, automatisch auf Sicherheitslücken (Vulnerabilities) gescannt und anschließend mit einem kryptografischen Schlüssel digital signiert (*Attestation*).
-2. **Policy Enforcement:** Eine zentral hinterlegte Binary-Authorization-Policy definiert Regeln wie:
+1. **Automatisches Container Scanning in Artifact Registry (Artifact Analysis):**
+   - Wird die **Container Scanning API** (`containerscanning.googleapis.com` bzw. `containeranalysis.googleapis.com`) im Google Cloud Projekt aktiviert, scannt die Artifact Registry jedes neu hochgeladene Container-Image **automatisch direkt beim Push/Upload** auf bekannte Sicherheitslücken (CVEs in OS-Paketen und Programmiersprachen-Abhängigkeiten wie Python/pip, Node/npm, Java etc.).
+   - **Continuous Vulnerability Scanning:** Neben dem Initial-Scan beim Upload führt Google fortlaufend automatisierte Rescans durch, sobald neue CVEs in der National Vulnerability Database (NVD) veröffentlicht werden.
+
+2. **Attestors & Signaturen (Vulnerability-basierte Freigabe):**
+   - Während oder nach der CI/CD-Pipeline (z. B. in Cloud Build) wird das Scan-Ergebnis aus der Artifact Registry ausgewertet.
+   - Ein sogenannter **Attestor** signiert das Image kryptografisch mit einem PGP/PKIX-Schlüssel (*Attestation*), sofern definierte Qualitätskriterien erfüllt sind (z. B. *„Keine ungefixten Schwachstellen mit Severity CRITICAL oder HIGH“*).
+
+3. **Policy Enforcement:** Eine zentral hinterlegte Binary-Authorization-Policy definiert Regeln wie:
    - *„Nur Images zulassen, die von der autorisierten Cloud Build Pipeline gebaut wurden.“*
-   - *„Nur Images zulassen, die den automatischen Schwachstellen-Scan ohne kritische CVEs bestanden haben.“*
-3. **Deployment-Prüfung:** Wird ein `gcloud run deploy --binary-authorization=default` ausgeführt, prüft die Google Cloud Plattform die digitale Signatur des Images. Fehlt die Signatur oder entspricht sie nicht der Policy, wird das Deployment **sofort blockiert**.
-4. **Breakglass-Notfallmodus:** Im Falle eines kritischen Notfalls (z. B. Notfall-Hotfix) erlaubt ein konfigurierbarer *Breakglass*-Modus autorisierten Personen, die Policy zu umgehen. Jede Nutzung von Breakglass wird manipulationssicher in den Cloud Audit Logs protokolliert.
+   - *„Nur Images zulassen, für die ein gültiges Vulnerability-Attestation-Zertifikat nach dem Artifact-Registry-Scan vorliegt.“*
+
+4. **Deployment-Prüfung:** Wird ein `gcloud run deploy --binary-authorization=default` ausgeführt, prüft die Google Cloud Plattform die digitale Signatur des Images. Fehlt die Signatur oder entspricht sie nicht der Policy (z. B. wegen gefundener kritischer Sicherheitslücken), wird das Deployment **sofort blockiert**.
+
+5. **Breakglass-Notfallmodus:** Im Falle eines kritischen Notfalls (z. B. Notfall-Hotfix) erlaubt ein konfigurierbarer *Breakglass*-Modus autorisierten Personen, die Policy zu umgehen. Jede Nutzung von Breakglass wird manipulationssicher in den Cloud Audit Logs protokolliert.
+
+```bash
+# Beispiel: Container Scanning API fuer automatischen Scan beim Artifact Registry Push aktivieren
+gcloud services enable containerscanning.googleapis.com containeranalysis.googleapis.com
+```
 
 ---
 
