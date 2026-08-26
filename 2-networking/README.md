@@ -8,7 +8,7 @@ In diesem Modul lernst du:
 
 - Ein eigenes **VPC-Netzwerk** und **Subnetz** in Google Cloud zu erstellen.
 - Warum **Direct VPC Egress** der moderne Standard ist und veraltete **Serverless VPC Access Connectors** nicht mehr genutzt werden sollten.
-- Einen **Healthcheck-Endpunkt** (`/healthz`) in FastAPI zu schreiben, der auf eine simulierte Initialisierungsverzögerung reagiert.
+- Einen **Healthcheck-Endpunkt** (`/health`) in FastAPI zu schreiben, der auf eine simulierte Initialisierungsverzögerung reagiert.
 - Das neue Image mit dem in Aufgabe 1 erstellten **Cloud Build Service Account** zu bauen.
 - Den Cloud Run Service mit **Direct VPC Egress** (`--network`, `--subnet`, `--vpc-egress`) und einer **HTTP Startup Probe** (`--startup-probe`) bereitzustellen.
 - Zu verstehen, wie Startup Probes verhindern, dass unfertige Container-Instanzen Nutzer-Traffic erhalten.
@@ -67,7 +67,7 @@ uv run python main.py
 In einem zweiten Terminal innerhalb der ersten x Sekunden:
 
 ```bash
-watch -n 2 curl -i http://localhost:8080/healthz
+watch -n 2 curl -i http://localhost:8080/health
 # Antwort: HTTP 503 Service Unavailable
 
 # Nach x Sekunden:
@@ -120,7 +120,9 @@ Nutze den in Aufgabe 1 eingerichteten Cloud Build Service Account (`${NAME}-clou
 
 ```bash
 gcloud builds submit \
+    --region=${REGION} \
     --service-account="projects/${PROJECT_ID}/serviceAccounts/${NAME}-cloudbuild-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
+    --default-buckets-behavior=regional-user-owned-bucket \
     --tag ${REGION}-docker.pkg.dev/${PROJECT_ID}/${NAME}-repo/networking:v1 .
 ```
 
@@ -143,7 +145,7 @@ gcloud run deploy ${NAME}-networking \
     --network ${NAME}-vpc \
     --subnet ${NAME}-subnet \
     --vpc-egress private-ranges-only \
-    --startup-probe httpGet.path=/healthz,initialDelaySeconds=0,periodSeconds=2,failureThreshold=10,timeoutSeconds=1 \
+    --startup-probe httpGet.path=/health,initialDelaySeconds=0,periodSeconds=2,failureThreshold=10,timeoutSeconds=1 \
     --allow-unauthenticated
 ```
 
@@ -152,7 +154,7 @@ gcloud run deploy ${NAME}-networking \
 > - `--network` & `--subnet`: Verbindet den Container direkt per Direct VPC Egress mit deinem Subnetz.
 > - `--vpc-egress private-ranges-only`: Leitet Traffic zu privaten IP-Bereichen (RFC 1918) über das VPC; öffentlicher Internet-Traffic geht direkt über die Google Edge. (Mit `all-traffic` würde sämtlicher ausgehender Datenverkehr über das VPC und ein Cloud NAT geroutet). Das sollte nur konfiguriert werden bei passender Netzwerkkonfiguration oder wenn kein öffentlicher Zugang notwendig und gewünscht ist.
 > - `--startup-probe`:
->   - `httpGet.path=/healthz`: Der Pfad, den Cloud Run intern aufruft.
+>   - `httpGet.path=/health`: Der Pfad, den Cloud Run intern aufruft.
 >   - `initialDelaySeconds=0`: Startet die Probes unmittelbar nach Container-Start.
 >   - `periodSeconds=2`: Wiederholt die Probe alle 2 Sekunden.
 >   - `failureThreshold=10`: Bis zu 10 Fehlversuche (10 × 2s = 20s Karenzzeit für den 5s Startup), bevor der Container als fehlerhaft neu gestartet wird.
@@ -184,7 +186,7 @@ content-type: application/json
 {"message":"Hello from Cloud Run with Direct VPC Egress & Startup Probes!","ready":true}
 ```
 
-> **Erkenntnis:** Obwohl die Anwendung nach dem Container-Start 5 Sekunden für die Initialisierung benötigt, erhältst du niemals einen `503 Service Unavailable` oder Fehler auf `/`. Cloud Run wartet dank der Startup Probe, bis `/healthz` mit `200 OK` antwortet, bevor die Instanz in den Load-Balancer eingehängt wird!
+> **Erkenntnis:** Obwohl die Anwendung nach dem Container-Start 5 Sekunden für die Initialisierung benötigt, erhältst du niemals einen `503 Service Unavailable` oder Fehler auf `/`. Cloud Run wartet dank der Startup Probe, bis `/health` mit `200 OK` antwortet, bevor die Instanz in den Load-Balancer eingehängt wird!
 
 1. Überprüfe die VPC-Konfiguration deines Services:
 
@@ -198,8 +200,6 @@ gcloud run services describe ${NAME}-networking \
 
 ### Schritt 6: Aufräumen
 
-Lösche den Cloud Run Service und die VPC-Ressourcen nach Abschluss der Übung:
-
 1. Cloud Run Service löschen:
 
 ```bash
@@ -207,9 +207,13 @@ gcloud run services delete ${NAME}-networking \
     --region ${REGION}
 ```
 
-1. VPC-Subnetz und Netzwerk löschen:
+2. **Hinweis zum Löschen von Subnetz & VPC:**
+> **Wichtig:** Bei **Direct VPC Egress** reserviert Cloud Run interne IP-Adressblöcke (`serverless-ipv4-...`) im Subnetz. Nach dem Löschen des Services behält Cloud Run diese IP-Reservierung für eine gewisse Haltezeit (ca. 20 Minuten bis 1–2 Stunden) vor, bevor sie im Hintergrund vollständig freigegeben wird.
+>
+> Ein sofortiges Löschen des Subnetzes schlägt daher mit `... already being used by addresses/serverless-ipv4-...` fehl. Da für leere VPCs und Subnetze **keine Kosten** anfallen, können diese einfach bestehen bleiben oder nach dem Workshop gelöscht werden:
 
 ```bash
+# Kann erst nach Ablauf der IP-Haltezeit (oder am Ende des Workshops) gelöscht werden:
 gcloud compute networks subnets delete ${NAME}-subnet --region=${REGION} --quiet
 gcloud compute networks delete ${NAME}-vpc --quiet
 ```

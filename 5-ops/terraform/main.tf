@@ -34,7 +34,7 @@ resource "google_project_iam_member" "cloudbuild_artifactregistry" {
 
 resource "google_project_iam_member" "cloudbuild_storage" {
   project = var.project_id
-  role    = "roles/storage.objectUser"
+  role    = "roles/storage.admin"
   member  = "serviceAccount:${google_service_account.cloudbuild_sa.email}"
 }
 
@@ -126,7 +126,7 @@ resource "google_cloud_run_v2_service" "app" {
         period_seconds        = 2
         failure_threshold     = 10
         http_get {
-          path = "/healthz"
+          path = "/health"
           port = 8080
         }
       }

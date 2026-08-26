@@ -68,7 +68,7 @@ app = FastAPI(
 # TODO: Implementiere hier die Healthcheck-Funktion für die Startup Probe!
 # ==============================================================================
 # Anforderungen:
-# 1. Definiere einen GET-Endpunkt unter z.B. '/healthz'.
+# 1. Definiere einen GET-Endpunkt unter z.B. '/health'.
 # 2. Prüfe den Status `is_ready`:
 #    - Wenn `is_ready == True`: Gib HTTP Status 200 OK zurück (z.B. {"status": "healthy"}).
 #    - Wenn `is_ready == False`: Gib HTTP Status 503 (Service Unavailable) zurück
@@ -82,7 +82,7 @@ app = FastAPI(
 # ==============================================================================
 
 # DEIN CODE HIER:
-# @app.get("/healthz")
+# @app.get("/health")
 # def healthz():
 #     ...
 

@@ -61,7 +61,7 @@ Workload Identity Federation (WIF) ermöglicht es externen Systemen (wie GitHub 
 |               | (1) GitHub OIDC JWT                                                               |
 |               v                                                                                   |
 |  2. Google Security Token Service (STS)                                                           |
-|     Validiert Signatur ueber GitHub OIDC Discovery & prueft hinterlegte Attribute                  |
+|     Validiert Signatur über GitHub OIDC Discovery & prüft hinterlegte Attribute                  |
 |               |                                                                                   |
 |               | (2) Kurzlebiges Google STS Token (Exchange)                                       |
 |               v                                                                                   |
@@ -94,14 +94,14 @@ gcloud iam workload-identity-pools create "github-pool" \
     --location="global" \
     --display-name="GitHub Actions Pool"
 
-# 2. OIDC Provider fuer GitHub hinzufuegen
+# 2. OIDC Provider für GitHub hinzufügen
 gcloud iam workload-identity-pools providers create-oidc "github-provider" \
     --location="global" \
     --workload-identity-pool="github-pool" \
     --issuer-uri="https://token.actions.githubusercontent.com" \
     --attribute-mapping="google.subject=assertion.sub,attribute.actor=assertion.actor,attribute.repository=assertion.repository"
 
-# 3. Service Account fuer das GitHub Repository berechtigen
+# 3. Service Account für das GitHub Repository berechtigen
 gcloud iam service-accounts add-iam-policy-binding "${NAME}-cloudbuild-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
     --role="roles/iam.workloadIdentityUser" \
     --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github-pool/attribute.repository/DEINE_ORGA/DEIN_REPO"
@@ -121,7 +121,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write  # Zwingend erforderlich fuer OIDC JWT Generierung
+      id-token: write  # Zwingend erforderlich für OIDC JWT Generierung
 
     steps:
       - name: Checkout Code
@@ -156,13 +156,13 @@ Im Ordner `5-ops/terraform/` findest du eine vollständige **Terraform-Konfigura
    - Gen2 Execution Environment
    - Direct VPC Egress (`vpc_access` mit `PRIVATE_RANGES_ONLY`)
    - Cloud Storage Volume Mount (`volume_mounts` auf `/mnt/storage` & GCS Volume Definition)
-   - HTTP Startup Probe (`startup_probe` auf `/healthz` mit 2s Intervall und 10 Fehlversuchen)
+   - HTTP Startup Probe (`startup_probe` auf `/health` mit 2s Intervall und 10 Fehlversuchen)
    - Runtime Service Account Zuweisung
 6. **IAM Invoker Zuweisung** (`google_cloud_run_v2_service_iam_member`) für öffentlichen Zugriff.
 
 ---
 
-### Hands-On: Terraform ausfuehren
+### Hands-On: Terraform ausführen
 
 Wechsle in das Terraform-Verzeichnis:
 
@@ -172,24 +172,24 @@ cd terraform
 
 #### 1. tfvars-Datei anlegen
 
-Erstelle eine `terraform.tfvars`-Datei basierend auf dem Template:
+Erstelle eine `terraform.tfvars`-Datei basierend auf dem Template (wir verwenden den Prefix `${NAME}-tf`, um Namenskonflikte mit den manuell erstellten Ressourcen aus vorherigen Aufgaben zu vermeiden):
 
 ```bash
 cat <<EOF > terraform.tfvars
 project_id      = "${PROJECT_ID}"
 region          = "${REGION}"
-name_prefix     = "${NAME}"
+name_prefix     = "${NAME}-tf"
 container_image = "${REGION}-docker.pkg.dev/${PROJECT_ID}/${NAME}-repo/networking:v1"
 EOF
 ```
 
-#### 2. Terraform initialisieren & ausfuehren
+#### 2. Terraform initialisieren & ausführen
 
 ```bash
 # Provider-Plugins herunterladen
 terraform init
 
-# Ausfuehrungsplan pruefen
+# Ausführungsplan prüfen
 terraform plan
 
 # Infrastruktur bereitstellen
@@ -230,7 +230,7 @@ cd ..
 
 ---
 
-## Teil 3: Architektur-Empfehlung: IaC vs. CI/CD fuer Service Deployments
+## Teil 3: Architektur-Empfehlung: IaC vs. CI/CD für Service Deployments
 
 Eine der wichtigsten architektonischen Fragestellungen in Cloud Run Projekten lautet:
 
@@ -264,7 +264,7 @@ In diesem Modell wird der Cloud Run Service vollständig durch Terraform deklari
 
 ---
 
-### Option B: Hybrid-Modell (Terraform fuer Basis-Infrastruktur + gcloud/CI-CD fuer Application Deploy)
+### Option B: Hybrid-Modell (Terraform für Basis-Infrastruktur + gcloud/CI-CD für Application Deploy)
 
 In diesem Modell verwaltet Terraform nur die langlebige Grundinfrastruktur:
 
@@ -301,8 +301,8 @@ Der Cloud Run Service wird entweder initial per Terraform angelegt (mit dem `lif
 | Kriterium | Option A: Reines IaC (Terraform verwaltet Image-Tag) | Option B: Hybrid-Modell (Terraform Basis + CI/CD Deploy) |
 | :--- | :--- | :--- |
 | **Deployment-Geschwindigkeit** | Mittel (Terraform Plan/Apply Overhead) | Extrem schnell (wenige Sekunden) |
-| **Release-Frequenz** | Ideal fuer 1-5 Deploys pro Tag | Ideal fuer 10-100+ Deploys pro Tag |
+| **Release-Frequenz** | Ideal für 1-5 Deploys pro Tag | Ideal für 10-100+ Deploys pro Tag |
 | **GitOps-Audit-Trail** | Vollstaendig im Git versioniert | Versionierung im CI/CD Log und Cloud Run Revisions |
 | **Team-Entkopplung** | Plattform- und App-Aenderungen im selben State | Strikte Trennung von Plattform- & App-Entwicklern |
 | **State-Locking Risiko** | Erhoeht bei parallelen Pipelines | Keine Blockaden |
-| **Empfehlung fuer...** | Compliance-, Banken- & Enterprise-Kernsysteme | Agile Web-Apps, APIs & Microservices (Google Standard) |
+| **Empfehlung für...** | Compliance-, Banken- & Enterprise-Kernsysteme | Agile Web-Apps, APIs & Microservices (Google Standard) |

@@ -86,10 +86,10 @@ echo "User Email:     $USER_EMAIL"
         --member="serviceAccount:${NAME}-cloudbuild-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
         --role="roles/artifactregistry.writer"
 
-    # 3. Quellcode-Staging in Cloud Storage verwalten
+    # 3. Quellcode-Staging und Logs-Buckets in Cloud Storage verwalten
     gcloud projects add-iam-policy-binding $PROJECT_ID \
         --member="serviceAccount:${NAME}-cloudbuild-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
-        --role="roles/storage.objectUser"
+        --role="roles/storage.admin"
     ```
 
 #### B. Cloud Run Runtime Service Account erstellen
@@ -210,12 +210,16 @@ content-type: application/json
     gcloud services enable iap.googleapis.com
     ```
 
-3. **IAP direkt für den Cloud Run Service aktivieren:**
+3. **IAM Invoker Check deaktivieren & IAP für den Cloud Run Service aktivieren:**
+
+    > Wenn IAP als Authentifizierungs-Layer vorgeschaltet wird, muss die parallele IAM-Zugriffsprüfung auf Cloud Run deaktiviert werden (`--no-invoker-iam-check`), damit der Browser-Zugriff nicht durch den doppelten IAM-Check bzw. fehlende OAuth-Client-Konfiguration blockiert wird.
 
     ```bash
+    # IAP aktivieren
     gcloud run services update ${NAME}-security \
         --region ${REGION} \
-        --iap
+        --iap \
+        --no-invoker-iam-check
     ```
 
 4. **IAP Service Agent autorisieren:**

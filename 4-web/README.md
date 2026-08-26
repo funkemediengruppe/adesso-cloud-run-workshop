@@ -167,7 +167,8 @@ gcloud compute forwarding-rules create ${NAME}-http-rule \
 ### Schritt 7: Load Balancer testen & Ingress-Schutz verifizieren
 
 > **Hinweis zur Bereitstellung:**
-> Die globale Verteilung der Load-Balancer-Konfiguration auf Googles weltweite Edge-Standorte dauert in der Regel **2 bis 5 Minuten**. Wenn du unmittelbar nach Erstellung einen `404` oder `502` erhältst, warte kurz.
+> Die globale Verteilung der Load-Balancer-Konfiguration auf Googles weltweite Edge-Standorte dauert in der Regel **3 bis 7 Minuten**.
+> Wenn du unmittelbar nach der Erstellung Meldungen wie `curl: (56) Recv failure: Connection reset by peer`, `curl: (52) Empty reply from server`, `HTTP 404` oder `HTTP 502 Bad Gateway` erhältst, ist das völlig normal – die Google Edge Proxies synchronisieren sich noch. Warte kurz und führe den `curl`-Befehl erneut aus.
 
 1. **Test über die direkte Cloud Run URL (sollte scheitern):**
 
@@ -196,133 +197,7 @@ content-type: application/json
 
 ---
 
-## Custom Domains, DNS & SSL-Zertifikate (Best Practice Guide)
-
-In Produktionsumgebungen möchtest du deinen Service unter einer eigenen Domain (z. B. `api.meine-firma.de`) über verschlüsseltes HTTPS (Port 443) betreiben.
-
-### 1. Warum Load Balancer statt direktem Cloud Run Domain Mapping?
-
-Google Cloud Run bietet zwar ein einfaches, integriertes Domain Mapping (`gcloud run domain-mappings create`), dieses hat jedoch wesentliche Nachteile:
-
-- Es ist **nur in bestimmten Regionen** verfügbar.
-- Keine Unterstützung für **Cloud Armor (WAF/DDoS)**.
-- Keine Unterstützung für **Cloud CDN**.
-- Keine Multi-Region-Failover-Unterstützung.
-
-**Empfohlener Best-Practice-Weg:** Verwende immer den **External Application Load Balancer** mit Google-managed SSL-Zertifikaten.
-
-### 2. DNS-Konfiguration (A-Record)
-
-Bei deinem DNS-Registrar (z. B. Cloudflare, Route 53, Google Cloud DNS) erstellst du einen **A-Record**, der auf die reservierte statische IP zeigt:
-
-```text
-Typ:   A
-Name:  app.meine-firma.de
-Wert:  <DEINE_LB_IP> (z. B. 34.120.45.67)
-TTL:   300 (5 Minuten)
-```
-
-### 3. Google-Managed SSL-Zertifikat & HTTPS Proxy anlegen
-
-Google Cloud stellt kostenlose, automatisch erneuernde SSL/TLS-Zertifikate bereit:
-
-```bash
-# 1. Google-verwaltetes SSL-Zertifikat erstellen
-gcloud compute ssl-certificates create ${NAME}-ssl-cert \
-    --domains="app.meine-firma.de" \
-    --global
-
-# 2. Target HTTPS Proxy mit Zertifikat erstellen
-gcloud compute target-https-proxies create ${NAME}-https-proxy \
-    --url-map=${NAME}-url-map \
-    --ssl-certificates=${NAME}-ssl-cert
-
-# 3. HTTPS Forwarding Rule auf Port 443 anlegen
-gcloud compute forwarding-rules create ${NAME}-https-rule \
-    --global \
-    --target-https-proxy=${NAME}-https-proxy \
-    --ports=443 \
-    --address=${NAME}-lb-ip \
-    --load-balancing-scheme=EXTERNAL_MANAGED
-```
-
-Google validiert die Domain-Inhaberschaft automatisch über DNS, sobald der A-Record auf die Load Balancer IP zeigt, und aktiviert das Zertifikat (dauert ca. 15–30 Minuten).
-
----
-
-## IAM Access Control mit Custom Audiences
-
-Wenn ein Cloud Run Service mit Authentifizierungspflicht (`--no-allow-unauthenticated`) geschützt ist, verlangt Cloud Run ein Google OpenID Connect (OIDC) Identity Token.
-
-### Das Audience-Problem bei Custom Domains / Load Balancern
-
-Standardmäßig erwartet Cloud Run, dass das `aud` (Audience)-Claim im JWT-Token **exakt der Standard-Service-URL** (`https://${NAME}-web-<hash>-<region>.a.run.app`) entspricht.
-
-Ruft ein Client den Service jedoch über den Load Balancer oder eine Custom Domain (`https://app.meine-firma.de`) auf, kennt der Client die interne `.run.app`-URL oft gar nicht oder der Service liegt hinter einem Multi-Region Load Balancer.
-
-### Die Lösung: Custom Audiences
-
-Du kannst Cloud Run mitteilen, dass es auch Tokens mit alternativen Audience-Werten akzeptieren soll:
-
-```bash
-# Custom Audience fuer deine Domain registrieren
-gcloud run services update ${NAME}-web \
-    --region ${REGION} \
-    --add-custom-audiences="https://app.meine-firma.de"
-```
-
-Ein autorisierter Client kann sich nun gezielt ein Token für diese Custom Audience ausstellen lassen:
-
-```bash
-# Token mit Custom Audience anfordern
-TOKEN=$(gcloud auth print-identity-token --audiences="https://app.meine-firma.de")
-
-# Authentifizierter Aufruf ueber die Custom Domain / den Load Balancer
-curl -i -H "Authorization: Bearer ${TOKEN}" https://app.meine-firma.de/
-```
-
----
-
-## Erweiterte Sicherheits- & Performance-Konzepte (Theorie)
-
-### 1. Google Cloud Armor (WAF & DDoS-Schutz)
-
-**Google Cloud Armor** bietet Schutz auf Enterprise-Niveau direkt an der Google Edge (vor deinem Backend):
-
-- **Infrastruktur-DDoS-Schutz:** Wehrt volumetrische Angriffe (SYN Floods, UDP Amplification) auf Googles globalem Netzwerk ab, bevor sie deine Cloud Run Instanzen erreichen.
-- **Web Application Firewall (WAF):** Vorkonfigurierte WAF-Regelsets für die **OWASP Top 10** Sicherheitsrisiken:
-  - SQL-Injection (SQLi)
-  - Cross-Site Scripting (XSS)
-  - Remote File Inclusion (RFI) / Local File Inclusion (LFI)
-  - Remote Code Execution (RCE)
-- **Geo-Blocking & IP-Ratenbegrenzung:**
-  - Blockieren oder Zulassen von Anfragen aus bestimmten Ländern (z. B. nur DACH-Region).
-  - Rate Limiting (z. B. max. 100 Requests pro Minute pro IP-Adresse zum Schutz vor Brute-Force- und Scraping-Attacken).
-
-```bash
-# Beispiel: Cloud Armor Sicherheitsrichtlinie an den Backend Service haengen
-gcloud compute backend-services update ${NAME}-backend-service \
-    --global \
-    --security-policy=${NAME}-armor-policy
-```
-
-### 2. Google Cloud CDN (Content Delivery Network)
-
-**Cloud CDN** nutzt Googles globales Netzwerk von über 100 Edge Points of Presence (PoPs), um Web-Inhalte nahe beim Nutzer zwischenzuspeichern:
-
-- **Latenz-Minimierung:** Statische Assets (Bilder, JS, CSS) und cachebare API-Antworten werden direkt am nächsten Google Edge Cache ausgeliefert (Sub-Millisekunden-Antwortzeiten).
-- **Entlastung von Cloud Run:** Anfragen, die aus dem Cache beantwortet werden, erreichen deine Cloud Run Instanzen gar nicht. Das verhindert unnötiges Hochskalieren von Containern und **spart massiv CPU-, Memory- und Netzwerkkosten**.
-
-```bash
-# Beispiel: Cloud CDN mit einem Klick auf dem Backend Service aktivieren
-gcloud compute backend-services update ${NAME}-backend-service \
-    --global \
-    --enable-cdn
-```
-
----
-
-## Schritt 8: Aufräumen
+### Schritt 8: Aufräumen
 
 Lösche die erstellten Load-Balancer- und Cloud-Run-Ressourcen in umgekehrter Reihenfolge:
 
@@ -354,4 +229,133 @@ gcloud compute addresses delete ${NAME}-lb-ip \
 # 7. Cloud Run Service loeschen
 gcloud run services delete ${NAME}-web \
     --region=${REGION} --quiet
+```
+
+---
+
+## Weiterführende Best Practices & Architekturkonzepte (Theorie & Referenz)
+
+> **Hinweis:** Die folgenden Abschnitte dienen als Architektur-Leitfaden für den Produktiveinsatz und müssen im Workshop nicht interaktiv ausgeführt werden.
+
+### 1. Custom Domains, DNS & SSL-Zertifikate
+
+In Produktionsumgebungen möchtest du deinen Service unter einer eigenen Domain (z. B. `api.meine-firma.de`) über verschlüsseltes HTTPS (Port 443) betreiben.
+
+#### Warum Load Balancer statt direktem Cloud Run Domain Mapping?
+
+Google Cloud Run bietet zwar ein einfaches, integriertes Domain Mapping (`gcloud run domain-mappings create`), dieses hat jedoch wesentliche Nachteile:
+
+- Es ist **nur in bestimmten Regionen** verfügbar.
+- Keine Unterstützung für **Cloud Armor (WAF/DDoS)**.
+- Keine Unterstützung für **Cloud CDN**.
+- Keine Multi-Region-Failover-Unterstützung.
+
+**Empfohlener Best-Practice-Weg:** Verwende immer den **External Application Load Balancer** mit Google-managed SSL-Zertifikaten.
+
+#### DNS-Konfiguration (A-Record)
+
+Bei deinem DNS-Registrar (z. B. Cloudflare, Route 53, Google Cloud DNS) erstellst du einen **A-Record**, der auf die reservierte statische IP zeigt:
+
+```text
+Typ:   A
+Name:  app.meine-firma.de
+Wert:  <DEINE_LB_IP> (z. B. 34.120.45.67)
+TTL:   300 (5 Minuten)
+```
+
+#### Google-Managed SSL-Zertifikat & HTTPS Proxy anlegen
+
+Google Cloud stellt kostenlose, automatisch erneuernde SSL/TLS-Zertifikate bereit:
+
+```bash
+# 1. Google-verwaltetes SSL-Zertifikat erstellen
+gcloud compute ssl-certificates create ${NAME}-ssl-cert \
+    --domains="app.meine-firma.de" \
+    --global
+
+# 2. Target HTTPS Proxy mit Zertifikat erstellen
+gcloud compute target-https-proxies create ${NAME}-https-proxy \
+    --url-map=${NAME}-url-map \
+    --ssl-certificates=${NAME}-ssl-cert
+
+# 3. HTTPS Forwarding Rule auf Port 443 anlegen
+gcloud compute forwarding-rules create ${NAME}-https-rule \
+    --global \
+    --target-https-proxy=${NAME}-https-proxy \
+    --ports=443 \
+    --address=${NAME}-lb-ip \
+    --load-balancing-scheme=EXTERNAL_MANAGED
+```
+
+Google validiert die Domain-Inhaberschaft automatisch über DNS, sobald der A-Record auf die Load Balancer IP zeigt, und aktiviert das Zertifikat (dauert ca. 15–30 Minuten).
+
+---
+
+### 2. IAM Access Control mit Custom Audiences
+
+Wenn ein Cloud Run Service mit Authentifizierungspflicht (`--no-allow-unauthenticated`) geschützt ist, verlangt Cloud Run ein Google OpenID Connect (OIDC) Identity Token.
+
+#### Das Audience-Problem bei Custom Domains / Load Balancern
+
+Standardmäßig erwartet Cloud Run, dass das `aud` (Audience)-Claim im JWT-Token **exakt der Standard-Service-URL** (`https://${NAME}-web-<hash>-<region>.a.run.app`) entspricht.
+
+Ruft ein Client den Service jedoch über den Load Balancer oder eine Custom Domain (`https://app.meine-firma.de`) auf, kennt der Client die interne `.run.app`-URL oft gar nicht oder der Service liegt hinter einem Multi-Region Load Balancer.
+
+#### Die Lösung: Custom Audiences
+
+Du kannst Cloud Run mitteilen, dass es auch Tokens mit alternativen Audience-Werten akzeptieren soll:
+
+```bash
+# Custom Audience für deine Domain registrieren (Beispiel)
+gcloud run services update ${NAME}-web \
+    --region ${REGION} \
+    --add-custom-audiences="https://app.meine-firma.de"
+```
+
+Ein programmatischer Client (Service Account) kann sich nun gezielt ein Token für diese Custom Audience ausstellen lassen:
+
+```bash
+# Token mit Custom Audience über einen Service Account generieren
+# (Hinweis: Zur Impersonation benötigt der User 'roles/iam.serviceAccountTokenCreator' auf dem Service Account)
+TOKEN=$(gcloud auth print-identity-token \
+    --impersonate-service-account="${NAME}-cloudrun-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
+    --audiences="https://app.meine-firma.de")
+
+# Authentifizierter Aufruf über die Custom Domain / den Load Balancer
+curl -i -H "Authorization: Bearer ${TOKEN}" https://app.meine-firma.de/
+```
+
+---
+
+### 3. Google Cloud Armor (WAF & DDoS-Schutz)
+
+**Google Cloud Armor** bietet Schutz auf Enterprise-Niveau direkt an der Google Edge (vor deinem Backend):
+
+- **Infrastruktur-DDoS-Schutz:** Wehrt volumetrische Angriffe (SYN Floods, UDP Amplification) auf Googles globalem Netzwerk ab, bevor sie deine Cloud Run Instanzen erreichen.
+- **Web Application Firewall (WAF):** Vorkonfigurierte WAF-Regelsets für die **OWASP Top 10** Sicherheitsrisiken (SQLi, XSS, RFI/LFI, RCE).
+- **Geo-Blocking & IP-Ratenbegrenzung:**
+  - Blockieren oder Zulassen von Anfragen aus bestimmten Ländern (z. B. nur DACH-Region).
+  - Rate Limiting (z. B. max. 100 Requests pro Minute pro IP-Adresse).
+
+```bash
+# Beispiel: Cloud Armor Sicherheitsrichtlinie an den Backend Service hängen
+gcloud compute backend-services update ${NAME}-backend-service \
+    --global \
+    --security-policy=${NAME}-armor-policy
+```
+
+---
+
+### 4. Google Cloud CDN (Content Delivery Network)
+
+**Cloud CDN** nutzt Googles globales Netzwerk von über 100 Edge Points of Presence (PoPs), um Web-Inhalte nahe beim Nutzer zwischenzuspeichern:
+
+- **Latenz-Minimierung:** Statische Assets (Bilder, JS, CSS) und cachebare API-Antworten werden direkt am nächsten Google Edge Cache ausgeliefert (Sub-Millisekunden-Antwortzeiten).
+- **Entlastung von Cloud Run:** Anfragen, die aus dem Cache beantwortet werden, erreichen deine Cloud Run Instanzen gar nicht. Das verhindert unnötiges Hochskalieren von Containern und **spart massiv CPU-, Memory- und Netzwerkkosten**.
+
+```bash
+# Beispiel: Cloud CDN mit einem Klick auf dem Backend Service aktivieren
+gcloud compute backend-services update ${NAME}-backend-service \
+    --global \
+    --enable-cdn
 ```

@@ -156,7 +156,7 @@ gcloud storage buckets add-iam-policy-binding gs://${BUCKET_NAME} \
 
 ### Schritt 3: Cloud Run Service mit gemountetem Bucket deployen
 
-Wir deployen das Container-Image `networking:v1` (aus Aufgabe 2) und binden den Bucket über das Flag `--add-volume` am Pfad `/mnt/storage` ein:
+Wir deployen das Container-Image `networking:v1` (aus Aufgabe 2) und binden den Bucket über die Flags `--add-volume` und `--add-volume-mount` am Pfad `/mnt/storage` ein:
 
 ```bash
 gcloud run deploy ${NAME}-storage \
@@ -164,17 +164,17 @@ gcloud run deploy ${NAME}-storage \
     --region ${REGION} \
     --platform managed \
     --service-account ${NAME}-cloudrun-sa@${PROJECT_ID}.iam.gserviceaccount.com \
-    --add-volume mount-path=/mnt/storage,type=cloud-storage,bucket=${BUCKET_NAME},readonly=false \
-    --startup-probe httpGet.path=/healthz,initialDelaySeconds=0,periodSeconds=2,failureThreshold=10,timeoutSeconds=1 \
+    --add-volume name=storage-volume,type=cloud-storage,bucket=${BUCKET_NAME},readonly=false \
+    --add-volume-mount volume=storage-volume,mount-path=/mnt/storage \
+    --startup-probe httpGet.path=/health,initialDelaySeconds=0,periodSeconds=2,failureThreshold=10,timeoutSeconds=1 \
     --allow-unauthenticated
 ```
 
-> **Erläuterung des `--add-volume` Flags:**
+> **Erläuterung der Volume-Flags:**
 >
-> - `mount-path=/mnt/storage`: Der absolute Pfad innerhalb des Containers, an dem der Bucket eingehängt wird.
-> - `type=cloud-storage`: Aktiviert den Cloud Storage FUSE-Treiber in Cloud Run.
-> - `bucket=${BUCKET_NAME}`: Der Name des anzubindenden Buckets.
-> - `readonly=false`: Erlaubt dem Container, Dateien im Bucket zu erstellen und zu modifizieren.
+> - `--add-volume`: Definiert das Volume (`name=storage-volume`), den Typ (`type=cloud-storage`), den Bucket (`bucket=${BUCKET_NAME}`) sowie Schreib-/Leserechte (`readonly=false`).
+> - `--add-volume-mount`: Hängt das definierte Volume am angegebenen Container-Pfad (`volume=storage-volume,mount-path=/mnt/storage`) ein.
+> - **Hinweis zur Startup Probe:** Achte darauf, dass der Pfad (`/healthz` bzw. `/health`) mit deinem in Aufgabe 2 implementierten Endpunkt übereinstimmt.
 
 ---
 
