@@ -83,7 +83,7 @@ app = FastAPI(
 
 # DEIN CODE HIER:
 # @app.get("/health")
-# def healthz():
+# def health():
 #     ...
 
 
